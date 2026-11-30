@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "seismic-tmd"
+version = "1.0.0"
+description = "Earthquake response of buildings and tuned mass damper (TMD) design to TBDY 2018"
+readme = "README.md"
+license = {text = "MIT"}
+authors = [{name = "Kahyalar"}]
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "scipy>=1.10", "matplotlib>=3.7", "pyyaml>=6"]
+keywords = ["earthquake engineering", "tuned mass damper", "structural dynamics", "TBDY 2018", "seismic"]
+classifiers = ["Programming Language :: Python :: 3", "Topic :: Scientific/Engineering", "License :: OSI Approved :: MIT License"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+seismic-tmd = "seismictmd.cli:main"
+
+[tool.setuptools]
+packages = ["seismictmd"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

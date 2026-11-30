@@ -1,0 +1,38 @@
+# 10-storey reinforced-concrete residential building in Istanbul (illustrative values).
+# Replace SS / S1 with the values for your parcel from https://tdth.afad.gov.tr (DD-2 level)
+# and the building data with your project.
+
+building:
+  name: "10-storey RC frame, Istanbul"
+  type: frame              # frame | uniform | explicit
+  n_stories: 10
+  story_height: 3.0        # m
+  floor_area: 400          # m2
+  unit_weight_kN_m2: 12    # seismic weight per floor area
+  E_GPa: 30                # C30/37 concrete
+  cracked_factor: 0.7
+  damping_ratio: 0.05
+  columns:                 # per storey, in the loading direction
+    - {b: 0.50, h: 0.50, count: 20}
+
+site:
+  SS: 1.2                  # short-period map spectral acceleration [g]
+  S1: 0.35                 # 1-second map spectral acceleration [g]
+  site_class: ZC
+
+records:                   # real records: {file: path.AT2} or {file: afad.asc, unit: cm/s2}
+  - synthetic: {pga_g: 0.3, duration: 40, seed: 1, site_freq: 1.5, name: "Synthetic A (soft site)"}
+  - synthetic: {pga_g: 0.3, duration: 40, seed: 2, site_freq: 2.5, name: "Synthetic B (firm site)"}
+  - synthetic: {pga_g: 0.3, duration: 40, seed: 3, site_freq: 1.0, name: "Synthetic C (long period)"}
+
+scaling:
+  enabled: true            # scale each record to the TBDY spectrum in 0.2T1-1.5T1
+  ratio: 1.0
+
+tmd:
+  mass_ratio: 0.03         # TMD mass / generalised modal mass
+  method: optimize         # optimize | warburton | den_hartog
+  mode: 1
+  floor: -1                # -1 = roof
+
+output: results/istanbul_10_story
