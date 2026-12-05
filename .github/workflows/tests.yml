@@ -1,5 +1,5 @@
 name: tests
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -14,3 +14,16 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: pytest -q
       - run: seismic-tmd run examples/istanbul_10_story.yaml -o /tmp/out
+
+  esm-live:
+    # Downloads two real records of the 6 Feb 2023 Mw 7.7 earthquake from esm-db.eu.
+    # Informational: an ESM outage must not fail the build.
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: ESM_LIVE=1 pytest -q tests/test_esm_live.py -s

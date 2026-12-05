@@ -3,7 +3,18 @@
 Bu klasöre ivme kayıtlarını koyun. TBDY 2018 (§2.5.1) zaman tanım alanında analiz için
 **en az 11 kayıt** ister (farklı istasyonlar / depremler).
 
-## Nereden indirilir?
+## Otomatik indirme (önerilen)
+
+```bash
+seismic-tmd esm events --start 2023-02-06 --end 2023-02-06 --min-mag 7
+seismic-tmd esm download INT-20230206_0000008 --max-jb 30 --min-vs30 360 --max-vs30 760 \
+    --template examples/istanbul_10_story.yaml --config study_kahramanmaras.yaml
+seismic-tmd run study_kahramanmaras.yaml
+```
+
+Kayıtlar ESM'den (esm-db.eu) indirilir, kontrol edilir ve analiz için hazır bir ayar dosyası yazılır.
+
+## Elle indirme
 
 | Kaynak | İçerik | Biçim |
 |---|---|---|

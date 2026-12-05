@@ -6,3 +6,7 @@ results/
 build/
 dist/
 .venv/
+
+records/INT-*/
+records/*/*.ASC
+study_*.yaml

@@ -123,10 +123,20 @@ def read_text(path: str | Path, unit: str = "auto", dt: float | None = None, com
             numeric.pop()
     if not numeric:
         raise ValueError(f"{path}: no numeric data found")
-    widths = [len(r) for r in numeric]
-    width = max(set(widths), key=widths.count)        # most common row length = the data block
-    arr = np.array([r for r in numeric if len(r) == width], dtype=float)
     head = "\n".join(header)
+    m_n = re.search(r"\bNDATA\s*[:=]\s*(\d+)", head)
+    if m_n and _DT_RE.search(head):
+        # ESM / DYNA 1.2 file: one data vector of NDATA values (possibly several per line)
+        flat = np.array([v for r in numeric for v in r], dtype=float)
+        n = int(m_n.group(1))
+        if len(flat) < n:
+            raise ValueError(f"{path}: header says NDATA={n} but only {len(flat)} values were found")
+        arr = flat[-n:].reshape(-1, 1)
+        width = 1
+    else:
+        widths = [len(r) for r in numeric]
+        width = max(set(widths), key=widths.count)    # most common row length = the data block
+        arr = np.array([r for r in numeric if len(r) == width], dtype=float)
 
     header_unit = None
     m = re.search(r"\bUNITS?\s*[:=]?\s*([A-Za-z]+/[A-Za-z]+\^?2|g|gal)\b", head, re.I)
