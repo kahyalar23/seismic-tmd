@@ -41,7 +41,7 @@ def fake_zip(station):
     with zipfile.ZipFile(buf, "w") as z:
         for cha, amp in (("HNE", 300.0), ("HNN", 200.0), ("HNZ", 100.0)):
             v = list(amp * np.sin(2 * np.pi * 1.2 * t) * np.exp(-0.15 * t) + rng.normal(0, 5, len(t)))
-            name = f"TK.{station}..{cha}.D.20230206.011735.C.ACC.ASC"
+            name = f"TK.{station}..{cha}.D.INT-20230206_0000008.ACC.MP.ASC"
             z.writestr(name, dyna_file(station, cha, v, per_line=5 if cha == "HNN" else 1))
     return buf.getvalue()
 
@@ -57,6 +57,7 @@ def fake_esm(monkeypatch):
         if "/flatfile/" in url:
             return FLATFILE.encode()
         if "/eventdata/" in url:
+            assert "location=" not in url  # ESM rejects location=-- for blank location codes
             station = url.split("station=")[1].split("&")[0]
             if station == "3116":
                 raise esm.ESMError("No data (204)")
@@ -94,7 +95,7 @@ def test_dyna_file_with_several_values_per_line(tmp_path):
 def test_download_pipeline_and_study(fake_esm, tmp_path):
     res = esm.fetch_event_records("INT-20230206_0000008", tmp_path / "records", count=3, log=lambda *_: None)
     assert [r["station"].split(".")[1] for r in res] == ["KHMN", "2708", "2715"]  # 3116 failed -> skipped
-    assert res[1]["component"] == "V" and res[1]["file"].endswith("HNN.D.20230206.011735.C.ACC.ASC")
+    assert res[1]["component"] == "V" and res[1]["file"].endswith("HNN.D.INT-20230206_0000008.ACC.MP.ASC")
     folder = tmp_path / "records" / "INT-20230206_0000008"
     assert (folder / "selection.csv").exists() and "Luzi" in (folder / "CITATION.txt").read_text()
     assert "records:" in (folder / "records.yaml").read_text()

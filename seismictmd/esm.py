@@ -47,6 +47,12 @@ def _get(url: str, timeout: float = 120.0, retries: int = 2) -> bytes:
         except urllib.error.HTTPError as e:
             if e.code in (204, 404):
                 raise ESMError(f"No data for this request ({e.code}): {url}") from e
+            if 400 <= e.code < 500:  # our request is wrong: retrying will not help
+                try:
+                    detail = e.read()[:300].decode("utf-8", "replace")
+                except Exception:  # noqa: BLE001
+                    detail = ""
+                raise ESMError(f"ESM rejected the request (HTTP {e.code}) {detail}\n{url}") from e
             last = e
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
             last = e
@@ -178,8 +184,9 @@ def download_record(rec: Record, out_dir: str | Path, processing: str = "MP", ov
     existing = sorted(out_dir.glob(f"{rec.network}.{rec.station}.*ACC*"))
     if existing and not overwrite:
         return existing
+    # A blank location code must be omitted: ESM rejects "location=--" with HTTP 400.
     url = _url("/esmws/eventdata/1/query", eventid=rec.event_id, network=rec.network, station=rec.station,
-               location=rec.location or "--", channel=f"{rec.channel}?" if len(rec.channel) == 2 else rec.channel,
+               location=rec.location or None, channel=f"{rec.channel}?" if len(rec.channel) == 2 else rec.channel,
                format="ascii", processing_type=processing, data_type="ACC")
     blob = _get(url, timeout=300)
     if not blob.startswith(b"PK"):
