@@ -31,3 +31,11 @@ def test_bad_config_returns_error(tmp_path):
     p = tmp_path / "bad.yaml"
     p.write_text("building: {type: tower}\n")
     assert main(["modal", str(p)]) == 1
+
+
+def test_inspect_command(tmp_path, capsys):
+    p = tmp_path / "rec.asc"
+    p.write_text("SAMPLING_INTERVAL_S: 0.01\nUNITS: cm/s^2\n" + "\n".join(str(v) for v in [0, 50, -100, 25, 0] * 40))
+    assert main(["inspect", str(p)]) == 0
+    out = capsys.readouterr().out
+    assert "dt = 0.01 s" in out and "PGA = 0.102 g" in out

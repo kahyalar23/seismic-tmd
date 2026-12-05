@@ -1,0 +1,37 @@
+# Template: the 10-storey building from istanbul_10_story.yaml analysed with REAL records.
+# 1) Download records (see records/README.md) into the records/ folder
+# 2) Check them:   seismic-tmd inspect records/*
+# 3) List them below and run:   seismic-tmd run examples/kahramanmaras_2023.yaml
+
+building:
+  name: "10-storey RC frame (real records)"
+  type: frame
+  n_stories: 10
+  story_height: 3.0
+  floor_area: 400
+  unit_weight_kN_m2: 12
+  E_GPa: 30
+  cracked_factor: 0.7
+  damping_ratio: 0.05
+  columns:
+    - {b: 0.50, h: 0.50, count: 20}
+
+site:            # take SS / S1 for your parcel from https://tdth.afad.gov.tr (DD-2)
+  SS: 1.2
+  S1: 0.35
+  site_class: ZC
+
+records:         # one line per file; add `component: EW` for 3-column AFAD files
+  - {file: ../records/REPLACE_ME_1.asc}
+  - {file: ../records/REPLACE_ME_2.asc}
+  # ... TBDY 2018 asks for at least 11 records
+
+scaling:
+  enabled: true
+  ratio: 1.0
+
+tmd:
+  mass_ratio: 0.03
+  method: optimize
+
+output: results/real_records

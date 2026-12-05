@@ -9,7 +9,7 @@ import numpy as np
 from scipy.linalg import expm
 
 G = 9.80665
-_UNITS = {"g": G, "m/s2": 1.0, "m/s^2": 1.0, "cm/s2": 0.01, "cm/s^2": 0.01, "gal": 0.01, "mm/s2": 1e-3}
+_UNITS = {"g": G, "m/s2": 1.0, "cm/s2": 0.01, "gal": 0.01, "mm/s2": 1e-3}
 
 
 @dataclass
@@ -83,52 +83,106 @@ def read_peer_at2(path: str | Path) -> GroundMotion:
     return GroundMotion(dt, values * G, Path(path).stem)
 
 
-def read_text(path: str | Path, unit: str = "auto", dt: float | None = None, column: int | None = None,
-              skip_header: int | None = None) -> GroundMotion:
-    """Read a plain-text / CSV / AFAD (ESM-style ASCII) record.
+_DT_RE = re.compile(
+    r"(?:SAMPLING[_ ]INTERVAL(?:_S)?|SAMPLE[_ ]INTERVAL|\bDT\b)\s*(?:\((?:s|sec)\))?\s*[:=]?\s*"
+    r"([0-9]*\.?[0-9]+(?:[Ee][+-]?\d+)?)", re.I)
+_FS_RE = re.compile(
+    r"(?:SAMPLING[_ ](?:RATE|FREQUENCY)|SAMPLES[_ ]PER[_ ]SECOND)\s*(?:\(hz\))?\s*[:=]?\s*([0-9]*\.?[0-9]+)", re.I)
+_COMPONENT_ALIASES = {"NS": ("N-S", "NS", "N_S", "NORTH", "HNN", "N"), "EW": ("E-W", "EW", "E_W", "EAST", "HNE", "E"),
+                      "UD": ("U-D", "UD", "U_D", "UP", "VERTICAL", "HNZ", "Z")}
 
-    - One column: acceleration values; `dt` must be given or found in the header
-      (`SAMPLING_INTERVAL_S: 0.01` as in AFAD/ESM files, or `dt=0.01`).
-    - Two or more columns: first column is time, `column` (default 1) is acceleration.
-    `unit`: 'g', 'm/s2', 'cm/s2' / 'gal'; 'auto' reads `UNITS:` from the header, else assumes cm/s2
-    when PGA > 5 and g otherwise.
+
+def read_text(path: str | Path, unit: str = "auto", dt: float | None = None, component: int | str = 0,
+              column: int | None = None) -> GroundMotion:
+    """Read a plain-text / CSV / AFAD / ESM ASCII acceleration record.
+
+    Handles:
+    * ESM / new AFAD-TADAS ASCII: header with ``SAMPLING_INTERVAL_S`` and ``UNITS: cm/s^2``, one data column
+    * older AFAD ASCII: ``SAMPLE INTERVAL`` header and three columns (N-S, E-W, U-D) in one file
+    * CSV / TXT with a time column followed by one or more acceleration columns
+
+    component : which acceleration column to use: index (0 = first) or 'NS' / 'EW' / 'UD'
+                (names are matched against the column labels in the header when present)
+    column    : raw column index in the file (overrides `component`)
+    dt        : sampling interval [s] if the file does not contain it
+    unit      : 'g', 'm/s2', 'cm/s2' / 'gal'; 'auto' reads ``UNITS`` from the header, otherwise assumes
+                cm/s2 when the peak exceeds 5 and g otherwise.
     """
     text = Path(path).read_text(errors="replace")
+    lines = text.splitlines()
+
+    numeric, header = [], []
+    for line in lines:
+        parts = [p for p in re.split(r"[,\s;]+", line.strip()) if p]
+        try:
+            numeric.append([float(p) for p in parts])
+        except ValueError:
+            header.append(line)
+            continue
+        if not parts:
+            numeric.pop()
+    if not numeric:
+        raise ValueError(f"{path}: no numeric data found")
+    widths = [len(r) for r in numeric]
+    width = max(set(widths), key=widths.count)        # most common row length = the data block
+    arr = np.array([r for r in numeric if len(r) == width], dtype=float)
+    head = "\n".join(header)
+
     header_unit = None
-    m = re.search(r"UNITS?\s*[:=]\s*([A-Za-z/^0-9*]+)", text)
+    m = re.search(r"\bUNITS?\s*[:=]?\s*([A-Za-z]+/[A-Za-z]+\^?2|g|gal)\b", head, re.I)
     if m:
-        header_unit = m.group(1).lower().replace("*", "")
+        header_unit = m.group(1).lower().replace("^", "").replace("sec", "s")
     if dt is None:
-        m = re.search(r"(?:SAMPLING_INTERVAL_S|\bDT\b|\bdt\b)\s*[:=]\s*([0-9.Ee+-]+)", text)
+        m = _DT_RE.search(head)
         if m:
             dt = float(m.group(1))
-    rows = []
-    for k, line in enumerate(text.splitlines()):
-        if skip_header is not None and k < skip_header:
-            continue
-        parts = re.split(r"[,\s;]+", line.strip())
-        try:
-            rows.append([float(p) for p in parts if p])
-        except ValueError:
-            continue  # header / comment
-    rows = [r for r in rows if r]
-    width = max(len(r) for r in rows)
-    if width == 1 or all(len(r) == 1 for r in rows):
-        acc = np.array([r[0] for r in rows])
-        if dt is None:
-            raise ValueError("single-column file: pass dt=... (sampling interval in seconds)")
+        else:
+            m = _FS_RE.search(head)
+            if m and float(m.group(1)) > 0:
+                dt = 1.0 / float(m.group(1))
+
+    # Is the first column time? (strictly increasing with a constant step)
+    cols = list(range(width))
+    if width >= 2 and len(arr) > 2:
+        d = np.diff(arr[:, 0])
+        if np.all(d > 0) and np.std(d) <= 1e-3 * np.mean(d):
+            dt = dt or float(np.mean(d))
+            cols = cols[1:]
+    if dt is None:
+        raise ValueError(f"{path}: sampling interval not found in the header; pass dt=... (seconds)")
+
+    if column is not None:
+        idx = column
+    elif isinstance(component, str):
+        key = component.upper().replace("-", "")
+        aliases = _COMPONENT_ALIASES.get(key)
+        if aliases is None:
+            raise ValueError("component must be an index or one of 'NS', 'EW', 'UD'")
+        # look for a header line that names the columns, e.g. "N-S   E-W   U-D"
+        idx = None
+        for hl in header[::-1]:
+            toks = [t.upper() for t in re.split(r"[,\s;|]+", hl.strip()) if t]
+            if len(toks) >= len(cols) and any(t in toks for t in aliases):
+                pos = next(i for i, t in enumerate(toks) if t in aliases)
+                offset = len(toks) - len(cols)  # ignore a leading 'TIME' label
+                idx = cols[min(max(pos - offset, 0), len(cols) - 1)]
+                break
+        if idx is None:
+            idx = cols[{"NS": 0, "EW": 1, "UD": 2}[key]] if len(cols) >= 3 else cols[0]
     else:
-        rows = [r for r in rows if len(r) >= 2]
-        arr = np.array([r[:width] if len(r) >= width else r + [np.nan] * (width - len(r)) for r in rows])
-        t, acc = arr[:, 0], arr[:, column or 1]
-        dt = dt or float(np.median(np.diff(t)))
+        if not 0 <= component < len(cols):
+            raise ValueError(f"component {component} not available: the file has {len(cols)} acceleration column(s)")
+        idx = cols[component]
+    acc = arr[:, idx]
+
     u = unit if unit != "auto" else header_unit
     if u is None:
         u = "cm/s2" if np.max(np.abs(acc)) > 5 else "g"
-    u = u.replace("sec", "s")
+    u = u.replace("sec", "s").replace("^", "")
     if u not in _UNITS:
         raise ValueError(f"unknown unit '{u}', use one of {sorted(_UNITS)}")
-    return GroundMotion(dt, acc * _UNITS[u], Path(path).stem)
+    name = Path(path).stem + (f" [{component}]" if len(cols) > 1 and column is None else "")
+    return GroundMotion(dt, acc * _UNITS[u], name)
 
 
 def load(path: str | Path, **kw) -> GroundMotion:

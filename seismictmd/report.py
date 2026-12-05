@@ -55,7 +55,7 @@ def build_records(items: list, base_dir: Path):
             p = Path(it["file"])
             if not p.is_absolute():
                 p = base_dir / p
-            kw = {k: it[k] for k in ("unit", "dt", "column") if k in it}
+            kw = {k: it[k] for k in ("unit", "dt", "column", "component") if k in it}
             gm = load(p, **kw)
             if it.get("name"):
                 gm.name = it["name"]

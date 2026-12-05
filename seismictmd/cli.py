@@ -34,6 +34,27 @@ def cmd_modal(a):
     print(b.summary())
 
 
+def cmd_inspect(a):
+    """Show how a ground-motion file was read, so the user can check it before running a study."""
+    from .ground_motion import load, response_spectrum
+    kw = {}
+    if a.dt:
+        kw["dt"] = a.dt
+    if a.unit:
+        kw["unit"] = a.unit
+    if a.component is not None:
+        kw["component"] = int(a.component) if a.component.isdigit() else a.component
+    for f in a.files:
+        gm = load(f, **kw) if not f.lower().endswith(".at2") else load(f)
+        sa = response_spectrum(gm, [0.2, 0.5, 1.0, 2.0])["PSA_g"]
+        print(f"{gm.name}")
+        print(f"  samples {len(gm.acc)}, dt = {gm.dt:g} s, duration {gm.duration:.1f} s")
+        print(f"  PGA = {gm.pga_g:.3f} g   Arias = {gm.arias_intensity():.2f} m/s   D5-95 = {gm.significant_duration():.1f} s")
+        print("  Sa(5%) [g]:  T=0.2s {:.3f}   0.5s {:.3f}   1.0s {:.3f}   2.0s {:.3f}".format(*sa))
+        if gm.pga_g > 3 or gm.pga_g < 1e-4:
+            print("  WARNING: unusual PGA - check the unit (--unit g | cm/s2 | m/s2)")
+
+
 def cmd_spectrum(a):
     from .tbdy import TBDYSpectrum
     s = TBDYSpectrum(a.SS, a.S1, a.site_class)
@@ -50,6 +71,12 @@ def main(argv=None):
     r.set_defaults(func=cmd_run)
     m = sub.add_parser("modal", help="print periods and modal mass of the building in a config")
     m.add_argument("config"); m.set_defaults(func=cmd_modal)
+    i = sub.add_parser("inspect", help="check how earthquake record files are read (dt, PGA, spectrum)")
+    i.add_argument("files", nargs="+")
+    i.add_argument("--component", help="NS, EW, UD or a column index (multi-column files)")
+    i.add_argument("--unit", help="g | cm/s2 | m/s2 (default: from the header)")
+    i.add_argument("--dt", type=float, help="sampling interval [s] if not in the file")
+    i.set_defaults(func=cmd_inspect)
     s = sub.add_parser("spectrum", help="print the TBDY 2018 elastic design spectrum")
     s.add_argument("--SS", type=float, required=True); s.add_argument("--S1", type=float, required=True)
     s.add_argument("--site-class", default="ZC"); s.add_argument("--tmax", type=float, default=4.0)

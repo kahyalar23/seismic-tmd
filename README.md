@@ -50,7 +50,7 @@ closed-form solutions.
 |---|---|
 | Structure | Lumped-mass shear building; built from RC column sizes (cracked stiffness per TBDY), uniform, or explicit masses/stiffnesses; Rayleigh damping |
 | Modal analysis | Periods, mass-normalised mode shapes, participation factors, effective modal masses |
-| Ground motion | PEER NGA `.AT2`, AFAD/ESM ASCII (`SAMPLING_INTERVAL_S`, `UNITS`), CSV/TXT; synthetic Kanai–Tajimi records; Arias intensity, D5-95 |
+| Ground motion | PEER NGA `.AT2`, AFAD-TADAS / ESM ASCII (single-component and older 3-column N-S/E-W/U-D files), CSV/TXT; synthetic Kanai–Tajimi records; Arias intensity, D5-95; `seismic-tmd inspect` to check a file |
 | Spectra | Exact elastic response spectra; **TBDY 2018 §2.3** design spectrum with site coefficients (Tables 2.1–2.2) |
 | Scaling | TBDY 2018 §2.5.2-style amplitude scaling over 0.2T₁–1.5T₁ |
 | Analysis | Exact state-space time-history (any damping matrix, no numerical damping); response-spectrum analysis with **CQC** |
@@ -59,7 +59,7 @@ closed-form solutions.
 
 ## Verification
 
-Every solver is tested against an independent closed-form result (`pytest`, 36 tests, run in CI on Python 3.10–3.13):
+Every solver is tested against an independent closed-form result (`pytest`, 41 tests, run in CI on Python 3.10–3.13):
 
 | Check | Reference | Tolerance |
 |---|---|---|
@@ -75,10 +75,17 @@ Every solver is tested against an independent closed-form result (`pytest`, 36 t
 
 ## Using real earthquake records
 
-* **AFAD TADAS** (Turkish strong-motion network, free): https://tadas.afad.gov.tr — e.g. the 6 Feb 2023
-  Kahramanmaraş records. Download the ASCII file and add `- {file: path/to/record.asc}`.
-* **PEER NGA-West2** (free account): https://ngawest2.berkeley.edu — add `- {file: RSN1234_xxx.AT2}`.
-* Hazard values `SS`, `S1` for any parcel in Türkiye: **AFAD TDTH** https://tdth.afad.gov.tr.
+The example results above use **synthetic** records. For a real study:
+
+1. Download records into `records/` — see [`records/README.md`](records/README.md)
+   (AFAD TADAS, ESM or PEER; e.g. the 6 Feb 2023 Kahramanmaraş records).
+2. Check that each file is read correctly:
+   ```bash
+   seismic-tmd inspect records/*
+   ```
+3. List them in [`examples/kahramanmaras_2023.yaml`](examples/kahramanmaras_2023.yaml), set `SS`, `S1`
+   for your parcel from **AFAD TDTH** (https://tdth.afad.gov.tr) and run
+   `seismic-tmd run examples/kahramanmaras_2023.yaml`.
 
 TBDY 2018 asks for at least 11 records for time-history design; the report averages the response over all records.
 
